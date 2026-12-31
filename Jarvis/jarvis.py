@@ -41,7 +41,10 @@ import pyttsx3
 import requests
 import speech_recognition as sr
 import ai_services
+import browser_tools
 import google_services
+import learner
+import memory_store
 import pc_control
 
 from jarvis_strings import (
@@ -1077,12 +1080,19 @@ class Jarvis:
     def handle(self, query: str) -> bool:
         """Run the command in the query. Returns False when the assistant should stop."""
         self.emit("state", "thinking")
+        corr = learner.parse_correction(query)
+        if corr:
+            self.say(learner.learn_correction(*corr))
+            self.emit("state", "idle")
+            return True
+        query = learner.apply_aliases(query)
         name, rest = find_command(query, self.lang)
         LOGGER.debug("Command: %s", name or "fallback")
         try:
             if name is None:
                 self.fallback(query)
                 return True
+            learner.record_command(name)
             func = next(cmd.func for cmd in COMMANDS if cmd.name == name)
             return func(self, query, rest) is not False
         except Exception as exc:  # one broken command shouldn't crash the whole assistant
@@ -1107,6 +1117,7 @@ class Jarvis:
         elif self.ai_enabled:
             self.ask_ai(query)
         else:
+            learner.record_miss(query)
             self.say(self.t("not_understood"))
 
     def run(self) -> None:
@@ -1126,6 +1137,9 @@ class Jarvis:
         language = {"en": "English", "fr": "French", "hi": "Hindi"}[self.lang]
         system = (f"You are {self.name}, a friendly desktop voice assistant. Answer in {language} in at most three "
                   "short sentences of plain text, without markdown, because your answer will be read aloud.")
+        memories = memory_store.search_facts(question, limit=4)
+        if memories:
+            system += " Known user facts: " + " | ".join(memories)
         messages = [{"role": "system", "content": system}, *self.ai_history[-6:], {"role": "user", "content": question}]
         answer = self._ai_chat_completion(messages)
         if answer is None:
@@ -1831,6 +1845,31 @@ class Jarvis:
     @command(en=["left click", "click here"], hi=["क्लिक करो"])
     def cmd_left_click(self, query, rest):
         self.say(pc_control.click("left"))
+
+    @command(en=["search youtube for", "search youtube", "youtube search"], hi=["यूट्यूब पर खोजो"])
+    def cmd_search_youtube(self, query, rest):
+        self.say(browser_tools.search_youtube(strip_fillers(rest, self.lang)))
+
+    @command(en=["open website", "open site", "go to website"], hi=["वेबसाइट खोलो"])
+    def cmd_open_website(self, query, rest):
+        self.say(browser_tools.open_url(strip_fillers(rest, self.lang)))
+
+    @command(en=["remember that", "save memory", "remember fact"], hi=["याद रखना कि", "मेमोरी में सेव करो"])
+    def cmd_save_memory(self, query, rest):
+        self.say(memory_store.save_fact(strip_fillers(rest, self.lang)))
+
+    @command(en=["what do you remember about", "search memory for", "search memory", "recall fact"], hi=["मेमोरी में खोजो"])
+    def cmd_search_memory(self, query, rest):
+        hits = memory_store.search_facts(strip_fillers(rest, self.lang), limit=3)
+        self.say(" ; ".join(hits) if hits else "No matching memory found.")
+
+    @command(en=["forget memory", "forget fact"], hi=["मेमोरी हटाओ"])
+    def cmd_forget_memory(self, query, rest):
+        self.say(memory_store.forget_fact(strip_fillers(rest, self.lang)))
+
+    @command(en=["suggest improvements", "learning report", "self check"], hi=["सुधार सुझाव"])
+    def cmd_learning_report(self, query, rest):
+        self.say(learner.improve_report())
 
     @command(en=["exit", "go offline", "goodbye", "stop listening", "quit"],
              fr=["au revoir", "hors ligne", "repos", "quitte"], hi=["अलविदा", "बंद करो", "ऑफलाइन", "चुप हो जाओ"])

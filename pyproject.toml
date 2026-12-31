@@ -55,7 +55,7 @@ Issues = "https://github.com/kishanrajput23/Jarvis-Desktop-Voice-Assistant/issue
 
 [tool.setuptools]
 package-dir = { "" = "Jarvis" }
-py-modules = ["jarvis", "jarvis_strings", "jarvis_gui", "jarvis_app", "ai_services", "google_services", "pc_control"]
+py-modules = ["jarvis", "jarvis_strings", "jarvis_gui", "jarvis_app", "ai_services", "google_services", "pc_control", "hotkeys", "browser_tools", "learner", "memory_store"]
 
 [tool.ruff]
 line-length = 120

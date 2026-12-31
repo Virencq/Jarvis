@@ -10,6 +10,7 @@ import threading
 import tkinter as tk
 from tkinter import messagebox
 
+import hotkeys
 import jarvis
 
 BACKGROUND = "#0b1220"
@@ -137,6 +138,11 @@ class JarvisWindow:
             self.mic_button.pack(side=tk.LEFT, padx=(size(8), 0), ipady=size(4))
         self.stop_button = tk.Button(bar, text="Stop", command=self.stop_speaking, **button)
 
+        self.hotkeys = hotkeys.GlobalHotkeys(
+            on_talk=lambda: self.root.after(0, self.push_to_talk),
+            on_stop=lambda: self.root.after(0, self.stop_speaking),
+        )
+        self.hotkeys.start()
         threading.Thread(target=self.worker, daemon=True).start()
         self.root.after(40, self.update)
 
@@ -196,6 +202,7 @@ class JarvisWindow:
         return "break"
 
     def close(self):
+        self.hotkeys.stop()
         self.stop_speaking()
         self.commands.put(None)
         self.root.destroy()
