@@ -46,6 +46,7 @@ import google_services
 import learner
 import memory_store
 import pc_control
+import voice_id
 
 from jarvis_strings import (
     AM_WORDS,
@@ -103,6 +104,7 @@ DEFAULT_CONFIG = {
     "apps": {},
     "paths": {},
     "ai": {"enabled": False, "base_url": "http://localhost:11434/v1", "model": "llama3.2"},
+    "voice_id": {"enabled": False, "threshold": 0.3},
     "routines": {},
 }
 
@@ -617,7 +619,12 @@ def load_config() -> dict:
     except json.JSONDecodeError as exc:
         print(f"Ignoring invalid settings file {path}: {exc}")
         saved = {}
-    config = {**DEFAULT_CONFIG, **saved, "ai": {**DEFAULT_CONFIG["ai"], **saved.get("ai", {})}}
+    config = {
+        **DEFAULT_CONFIG,
+        **saved,
+        "ai": {**DEFAULT_CONFIG["ai"], **saved.get("ai", {})},
+        "voice_id": {**DEFAULT_CONFIG["voice_id"], **saved.get("voice_id", {})},
+    }
     if not path.exists():
         save_config(config)
     return config
@@ -1031,6 +1038,15 @@ class Jarvis:
 
         print(self.t("recognizing"))
         self.emit("state", "thinking")
+        vid_cfg = self.config.get("voice_id", {})
+        if vid_cfg.get("enabled") and voice_id.active():
+            ok, sim, secs = voice_id.verify_audio_data(audio, threshold=float(vid_cfg.get("threshold", 0.3)))
+            if not ok:
+                sim_txt = "short" if sim is None else f"{sim:.2f}"
+                LOGGER.warning("Ignored non-owner voice (score=%s, %.1fs)", sim_txt, secs)
+                self.emit("system", f"Ignored: voice did not match owner (score {sim_txt}).")
+                self.emit("state", "idle")
+                return None
         try:
             if self.offline:
                 query = self.offline.transcribe(audio)
@@ -1871,11 +1887,58 @@ class Jarvis:
     def cmd_learning_report(self, query, rest):
         self.say(learner.improve_report())
 
+    @command(en=["learn my voice", "enroll my voice", "train my voice"], hi=["मेरी आवाज सीखो"])
+    def cmd_enroll_voice(self, query, rest):
+        if not voice_id.is_installed():
+            self.say("Voice ID needs extra packages. Run pip install dot bracket voiceid bracket.")
+            return
+        self.say("Run jarvis --enroll in your terminal to enroll your voice in three short sentences.")
+
+    @command(en=["forget my voice", "reset my voice", "delete my voiceprint"], hi=["मेरी आवाज भूल जाओ"])
+    def cmd_forget_voice(self, query, rest):
+        had = voice_id.forget()
+        self.say("Owner voiceprint deleted." if had else "No enrolled voiceprint found.")
+
     @command(en=["exit", "go offline", "goodbye", "stop listening", "quit"],
              fr=["au revoir", "hors ligne", "repos", "quitte"], hi=["अलविदा", "बंद करो", "ऑफलाइन", "चुप हो जाओ"])
     def cmd_exit(self, query, rest):
         self.say(self.t("offline"))
         return False
+
+
+def enroll_voice_cli() -> int:
+    if not voice_id.is_installed():
+        print('ERROR: Voice ID requires optional packages. Run: pip install ".[voiceid]"')
+        return 1
+    if not voice_id.ensure_model():
+        print("ERROR: Could not download WeSpeaker ONNX voice model.")
+        return 1
+    rec = sr.Recognizer()
+    clips = []
+    with sr.Microphone(sample_rate=voice_id.SR) as source:
+        rec.adjust_for_ambient_noise(source, duration=0.5)
+        for i, line in enumerate(voice_id.LINES, 1):
+            for attempt in range(1, 4):
+                input(f"[{i}/{len(voice_id.LINES)}] Press Enter, then read aloud: {line!r} ")
+                print("Listening...")
+                audio = rec.listen(source, timeout=8, phrase_time_limit=6)
+                clip = voice_id.audio_data_to_float(audio)
+                secs = voice_id._speech_seconds(clip)
+                print(f"  voiced={secs:.2f}s")
+                if secs < voice_id.MIN_SECONDS:
+                    print(f"  Too short (attempt {attempt}/3). Speak clearly and try again.")
+                    continue
+                clips.append(clip)
+                break
+            else:
+                print("ERROR: Enrollment cancelled; voiceprint not saved.")
+                return 1
+    voice_id.enroll(clips)
+    cfg = load_config()
+    cfg.setdefault("voice_id", {})["enabled"] = True
+    save_config(cfg)
+    print(f"OK: Owner voiceprint saved to {voice_id.print_path()} and enabled in config.json.")
+    return 0
 
 
 def main(argv=None) -> int:
@@ -1886,6 +1949,7 @@ def main(argv=None) -> int:
     parser.add_argument("--gui", action="store_true", help="open the graphical window")
     parser.add_argument("--wake-word", action="store_true", help='wait for "Hey Jarvis" before each command')
     parser.add_argument("--offline", action="store_true", help="recognize speech without the internet (Vosk)")
+    parser.add_argument("--enroll", action="store_true", help="enroll your voice for owner-only lock")
     parser.add_argument("--debug", action="store_true", help="print debug diagnostics to stderr")
     parser.add_argument("--ai", action=argparse.BooleanOptionalAction, default=None,
                         help="answer unknown questions with an AI model (see docs/GUIDE.md)")
@@ -1893,6 +1957,9 @@ def main(argv=None) -> int:
 
     if args.debug:
         configure_debug()
+
+    if args.enroll:
+        return enroll_voice_cli()
 
     if args.gui:
         import jarvis_gui

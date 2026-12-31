@@ -33,6 +33,8 @@ def save_settings(
     ai_base_url=None,
     ai_model=None,
     ai_api_key=None,
+    voice_id_enabled=None,
+    voice_id_threshold=None,
 ):
     assistant_name = assistant_name.strip()
     if not assistant_name:
@@ -61,6 +63,18 @@ def save_settings(
     if ai.get("enabled") and not ai.get("base_url"):
         raise ValueError("Proxy / Base URL cannot be blank when AI is enabled.")
 
+    vid = dict(config.get("voice_id", {}))
+    if voice_id_enabled is not None:
+        vid["enabled"] = bool(voice_id_enabled)
+    if voice_id_threshold is not None:
+        try:
+            thresh = float(voice_id_threshold)
+        except (TypeError, ValueError):
+            raise ValueError("Voice ID threshold must be between 0.1 and 0.9.") from None
+        if not 0.1 <= thresh <= 0.9:
+            raise ValueError("Voice ID threshold must be between 0.1 and 0.9.")
+        vid["threshold"] = thresh
+
     updated = {
         **config,
         "assistant_name": assistant_name,
@@ -69,6 +83,7 @@ def save_settings(
         "city": city.strip(),
         "voice_rate": voice_rate,
         "ai": ai,
+        "voice_id": vid,
     }
     jarvis.save_config(updated)
     return updated
@@ -219,7 +234,9 @@ class JarvisWindow:
         fields = tk.Frame(dialog, bg=BACKGROUND)
         fields.pack(fill=tk.BOTH, padx=self.px(20), pady=self.px(16))
         ai_cfg = config.get("ai", {})
+        vid_cfg = config.get("voice_id", {})
         ai_enabled_var = tk.BooleanVar(dialog, value=bool(ai_cfg.get("enabled", False)))
+        vid_enabled_var = tk.BooleanVar(dialog, value=bool(vid_cfg.get("enabled", False)))
         variables = {
             "Assistant name": tk.StringVar(dialog, value=config.get("assistant_name", "")),
             "Your name": tk.StringVar(dialog, value=config.get("user_name", "")),
@@ -229,6 +246,7 @@ class JarvisWindow:
             "Proxy / Base URL": tk.StringVar(dialog, value=ai_cfg.get("base_url", "")),
             "AI Model": tk.StringVar(dialog, value=ai_cfg.get("model", "")),
             "API key": tk.StringVar(dialog, value=ai_cfg.get("api_key", "")),
+            "Voice ID threshold": tk.StringVar(dialog, value=str(vid_cfg.get("threshold", 0.3))),
         }
         row = 0
         for label, variable in variables.items():
@@ -253,11 +271,17 @@ class JarvisWindow:
             fields, text="Enable AI / proxy server", variable=ai_enabled_var,
             bg=BACKGROUND, fg=TEXT, selectcolor=PANEL, activebackground=BACKGROUND,
             activeforeground=TEXT, font=("Segoe UI", 10),
-        ).grid(row=row, column=1, sticky=tk.W, pady=self.px(5))
+        ).grid(row=row, column=1, sticky=tk.W, pady=self.px(4))
+        row += 1
+        tk.Checkbutton(
+            fields, text="Owner voice lock (only me)", variable=vid_enabled_var,
+            bg=BACKGROUND, fg=TEXT, selectcolor=PANEL, activebackground=BACKGROUND,
+            activeforeground=TEXT, font=("Segoe UI", 10),
+        ).grid(row=row, column=1, sticky=tk.W, pady=self.px(4))
         fields.columnconfigure(1, weight=1)
         tk.Label(
-            dialog, text="Changes apply the next time Jarvis starts.", bg=BACKGROUND, fg=MUTED,
-            font=("Segoe UI", 9),
+            dialog, text="Voice lock needs: pip install \".[voiceid]\" and jarvis --enroll",
+            bg=BACKGROUND, fg=MUTED, font=("Segoe UI", 9),
         ).pack(padx=self.px(20), pady=(0, self.px(8)), anchor=tk.W)
 
         buttons = tk.Frame(dialog, bg=BACKGROUND)
@@ -276,6 +300,8 @@ class JarvisWindow:
                     ai_base_url=variables["Proxy / Base URL"].get(),
                     ai_model=variables["AI Model"].get(),
                     ai_api_key=variables["API key"].get(),
+                    voice_id_enabled=vid_enabled_var.get(),
+                    voice_id_threshold=variables["Voice ID threshold"].get(),
                 )
             except ValueError as exc:
                 messagebox.showerror("Invalid settings", str(exc), parent=dialog)
