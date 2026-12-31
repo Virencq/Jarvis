@@ -1,0 +1,21 @@
+.venv*/
+venv/
+/.idea
+/.vscode
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.env
+google-*-token.json
+client_secret*.json
+build/
+dist/
+*.egg-info/
+
+# Created by older versions of Jarvis at runtime (now stored in ~/.jarvis)
+Jarvis/assistant_name.txt
+Jarvis/notes.txt

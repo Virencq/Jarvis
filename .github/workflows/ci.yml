@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python-version: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install system dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y portaudio19-dev espeak-ng
+      - name: Install PortAudio on macOS
+        if: runner.os == 'macOS'
+        run: |
+          brew list --versions portaudio || brew install portaudio
+          echo "CPPFLAGS=-I$(brew --prefix portaudio)/include" >> "$GITHUB_ENV"
+          echo "LDFLAGS=-L$(brew --prefix portaudio)/lib" >> "$GITHUB_ENV"
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest pytest-cov ruff
+      - name: Lint
+        run: ruff check .
+      - name: Test
+        run: pytest --cov=jarvis --cov=jarvis_gui --cov=jarvis_app --cov=ai_services --cov=google_services --cov-report=term-missing
+      - name: Check the package installs and starts
+        run: |
+          pip install .
+          jarvis --help
