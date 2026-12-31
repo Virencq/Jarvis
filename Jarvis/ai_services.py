@@ -8,7 +8,12 @@ import requests
 
 
 def chat_completion(settings: dict[str, str], messages: list[dict[str, str]], **options: object) -> str | None:
-    api_key = os.environ.get("JARVIS_AI_API_KEY") or os.environ.get("OPENAI_API_KEY")
+    api_key = (
+        os.environ.get("JARVIS_AI_API_KEY")
+        or os.environ.get("OPENAI_API_KEY")
+        or settings.get("api_key")
+        or ""
+    ).strip()
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     try:
         response = requests.post(

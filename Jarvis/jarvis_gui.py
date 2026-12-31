@@ -20,7 +20,19 @@ STATE_COLORS = {"idle": "#1f8ef1", "listening": "#2ecc71", "thinking": "#f5a623"
 STATE_LABELS = {"idle": "Ready", "listening": "Listening...", "thinking": "Thinking...", "speaking": "Speaking..."}
 
 
-def save_settings(config, assistant_name, user_name, language, city, voice_rate):
+def save_settings(
+    config,
+    assistant_name,
+    user_name,
+    language,
+    city,
+    voice_rate,
+    *,
+    ai_enabled=None,
+    ai_base_url=None,
+    ai_model=None,
+    ai_api_key=None,
+):
     assistant_name = assistant_name.strip()
     if not assistant_name:
         raise ValueError("Assistant name cannot be blank.")
@@ -33,6 +45,21 @@ def save_settings(config, assistant_name, user_name, language, city, voice_rate)
     if not 80 <= voice_rate <= 300:
         raise ValueError("Speech rate must be between 80 and 300.")
 
+    ai = dict(config.get("ai", {}))
+    if ai_enabled is not None:
+        ai["enabled"] = bool(ai_enabled)
+    if ai_base_url is not None:
+        url = ai_base_url.strip().rstrip("/")
+        if url and not url.startswith(("http://", "https://")):
+            raise ValueError("Proxy / Base URL must start with http:// or https://.")
+        ai["base_url"] = url
+    if ai_model is not None:
+        ai["model"] = ai_model.strip()
+    if ai_api_key is not None:
+        ai["api_key"] = ai_api_key.strip()
+    if ai.get("enabled") and not ai.get("base_url"):
+        raise ValueError("Proxy / Base URL cannot be blank when AI is enabled.")
+
     updated = {
         **config,
         "assistant_name": assistant_name,
@@ -40,6 +67,7 @@ def save_settings(config, assistant_name, user_name, language, city, voice_rate)
         "language": language,
         "city": city.strip(),
         "voice_rate": voice_rate,
+        "ai": ai,
     }
     jarvis.save_config(updated)
     return updated
@@ -183,14 +211,20 @@ class JarvisWindow:
 
         fields = tk.Frame(dialog, bg=BACKGROUND)
         fields.pack(fill=tk.BOTH, padx=self.px(20), pady=self.px(16))
+        ai_cfg = config.get("ai", {})
+        ai_enabled_var = tk.BooleanVar(dialog, value=bool(ai_cfg.get("enabled", False)))
         variables = {
             "Assistant name": tk.StringVar(dialog, value=config.get("assistant_name", "")),
             "Your name": tk.StringVar(dialog, value=config.get("user_name", "")),
             "Language": tk.StringVar(dialog, value=config.get("language", "en")),
             "City": tk.StringVar(dialog, value=config.get("city", "")),
             "Speech rate": tk.StringVar(dialog, value=str(config.get("voice_rate", 170))),
+            "Proxy / Base URL": tk.StringVar(dialog, value=ai_cfg.get("base_url", "")),
+            "AI Model": tk.StringVar(dialog, value=ai_cfg.get("model", "")),
+            "API key": tk.StringVar(dialog, value=ai_cfg.get("api_key", "")),
         }
-        for row, (label, variable) in enumerate(variables.items()):
+        row = 0
+        for label, variable in variables.items():
             tk.Label(fields, text=label, bg=BACKGROUND, fg=TEXT, font=("Segoe UI", 10)).grid(
                 row=row, column=0, sticky=tk.W, padx=(0, self.px(12)), pady=self.px(5)
             )
@@ -200,10 +234,19 @@ class JarvisWindow:
                                  relief=tk.FLAT, highlightthickness=0)
             elif label == "Speech rate":
                 widget = tk.Spinbox(fields, textvariable=variable, from_=80, to=300, width=8)
+            elif label == "API key":
+                widget = tk.Entry(fields, textvariable=variable, bg=PANEL, fg=TEXT, insertbackground=TEXT,
+                                  relief=tk.FLAT, width=28, show="*")
             else:
                 widget = tk.Entry(fields, textvariable=variable, bg=PANEL, fg=TEXT, insertbackground=TEXT,
                                   relief=tk.FLAT, width=28)
             widget.grid(row=row, column=1, sticky=tk.EW, pady=self.px(5))
+            row += 1
+        tk.Checkbutton(
+            fields, text="Enable AI / proxy server", variable=ai_enabled_var,
+            bg=BACKGROUND, fg=TEXT, selectcolor=PANEL, activebackground=BACKGROUND,
+            activeforeground=TEXT, font=("Segoe UI", 10),
+        ).grid(row=row, column=1, sticky=tk.W, pady=self.px(5))
         fields.columnconfigure(1, weight=1)
         tk.Label(
             dialog, text="Changes apply the next time Jarvis starts.", bg=BACKGROUND, fg=MUTED,
@@ -222,6 +265,10 @@ class JarvisWindow:
                     variables["Language"].get(),
                     variables["City"].get(),
                     variables["Speech rate"].get(),
+                    ai_enabled=ai_enabled_var.get(),
+                    ai_base_url=variables["Proxy / Base URL"].get(),
+                    ai_model=variables["AI Model"].get(),
+                    ai_api_key=variables["API key"].get(),
                 )
             except ValueError as exc:
                 messagebox.showerror("Invalid settings", str(exc), parent=dialog)
