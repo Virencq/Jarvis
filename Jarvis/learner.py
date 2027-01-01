@@ -43,13 +43,28 @@ def _save_json(path: Path, data: dict) -> None:
     tmp.replace(path)
 
 
+_ALIAS_CACHE: tuple[str, int, dict[str, str]] | None = None
+
+
 def load_aliases() -> dict[str, str]:
-    raw = _load_json(_home() / "aliases.json")
-    return {
+    global _ALIAS_CACHE
+    path = _home() / "aliases.json"
+    key = str(path)
+    try:
+        mtime = path.stat().st_mtime_ns
+    except OSError:
+        _ALIAS_CACHE = None
+        return {}
+    if _ALIAS_CACHE is not None and _ALIAS_CACHE[0] == key and _ALIAS_CACHE[1] == mtime:
+        return _ALIAS_CACHE[2]
+    raw = _load_json(path)
+    parsed = {
         str(k).strip().lower(): str(v).strip()
         for k, v in raw.items()
         if str(k).strip() and str(v).strip()
     }
+    _ALIAS_CACHE = (key, mtime, parsed)
+    return parsed
 
 
 def apply_aliases(text: str, aliases: dict[str, str] | None = None) -> str:

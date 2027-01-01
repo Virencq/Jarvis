@@ -731,7 +731,7 @@ def init_engine(lang: str, rate: int = 170):
     return engine
 
 
-def _speech_chunks(text: str, max_chars: int = 180) -> list[str]:
+def _speech_chunks(text: str, max_chars: int = 120) -> list[str]:
     chunks = []
     for sentence in re.split(r"(?<=[.!?])\s+", text.strip()):
         words = sentence.split()
@@ -923,7 +923,7 @@ class Jarvis:
         self.announcements: queue.Queue = queue.Queue()
         self.scheduler = Scheduler(self.notify)
         self.recognizer = sr.Recognizer()
-        self.recognizer.pause_threshold = 1
+        self.recognizer.pause_threshold = 0.65
         self.offline = OfflineRecognizer(self.lang) if offline and not text_mode else None
         self.wake_detector = WakeWordDetector() if wake_word and not text_mode else None
         if not text_mode:
@@ -959,6 +959,10 @@ class Jarvis:
 
     def stop_speaking(self) -> None:
         self._speech_stop_requested.set()
+        try:
+            self.engine.stop()
+        except Exception:
+            pass
 
     def notify(self, item_id: str, message: str) -> None:
         """Queue timer notifications for speech on the assistant thread."""

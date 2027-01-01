@@ -359,7 +359,8 @@ class JarvisWindow:
         self.status.configure(text=STATE_LABELS.get(self.state, ""))
         self.draw_orb()
         self.tick += 1
-        self.root.after(40, self.update)
+        delay = 120 if self.state == "idle" else 40
+        self.root.after(delay, self.update)
 
     def draw_orb(self):
         color = STATE_COLORS.get(self.state, STATE_COLORS["idle"])

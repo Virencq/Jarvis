@@ -6,6 +6,8 @@ import os
 
 import requests
 
+_SESSION = requests.Session()
+
 
 def chat_completion(settings: dict[str, str], messages: list[dict[str, str]], **options: object) -> str | None:
     api_key = (
@@ -16,7 +18,7 @@ def chat_completion(settings: dict[str, str], messages: list[dict[str, str]], **
     ).strip()
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     try:
-        response = requests.post(
+        response = _SESSION.post(
             settings["base_url"].rstrip("/") + "/chat/completions",
             headers=headers,
             json={"model": settings["model"], "messages": messages, **options},

@@ -111,10 +111,22 @@ def set_brightness(level: int) -> str:
 
 
 def adjust_brightness(delta: int) -> str:
-    cur = get_brightness()
-    if cur is None:
-        return "Could not read current brightness."
-    return set_brightness(cur + delta)
+    if not IS_WIN:
+        return "Brightness control is supported on Windows only."
+    try:
+        r = _run_ps(
+            f"$cur = (Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness).CurrentBrightness; "
+            f"$next = [Math]::Max(0, [Math]::Min(100, [int]$cur + ({int(delta)}))); "
+            "$m = Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods; "
+            "Invoke-CimMethod -InputObject $m -MethodName WmiSetBrightness -Arguments @{Timeout=1;Brightness=$next} | Out-Null; "
+            "Write-Output $next"
+        )
+        if r.returncode != 0:
+            return "Could not adjust brightness on this display."
+        val = r.stdout.strip().splitlines()[-1].strip()
+        return f"Brightness set to {int(val)} percent."
+    except Exception:
+        return "Could not adjust brightness on this display."
 
 
 def disk_status(path: str | None = None) -> str:
