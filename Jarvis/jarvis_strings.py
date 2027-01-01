@@ -89,14 +89,14 @@ WEATHER_DESCRIPTIONS = {
 
 STRINGS = {
     "en": {
-        "welcome": "Welcome back!",
-        "welcome_user": "Welcome back, {}!",
-        "morning": "Good morning!",
-        "afternoon": "Good afternoon!",
-        "evening": "Good evening!",
-        "night": "Good night, see you tomorrow.",
-        "service": "{} at your service. How may I assist you?",
-        "wake": "Yes?",
+        "welcome": "Welcome back, sir.",
+        "welcome_user": "Welcome back, {}.",
+        "morning": "Good morning. All systems are online.",
+        "afternoon": "Good afternoon. All systems are online.",
+        "evening": "Good evening. All systems are online.",
+        "night": "Working late, sir? All systems are standing by.",
+        "service": "{} online and ready when you are.",
+        "wake": "Yes, sir?",
         "time": "The current time is {}.",
         "date": "Today's date is {}.",
         "screenshot": "Screenshot saved as {}.",
