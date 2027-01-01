@@ -117,9 +117,26 @@ DEFAULT_WEBSITES = {
     "wikipedia": "https://www.wikipedia.org",
 }
 DEFAULT_APPS = {
-    "win32": {"notepad": "notepad", "calculator": "calc", "paint": "mspaint", "command prompt": "start cmd",
-              "file explorer": "explorer", "explorer": "explorer", "task manager": "taskmgr", "vs code": "code",
-              "visual studio code": "code", "settings": "start ms-settings:"},
+    "win32": {
+        "notepad": "notepad", "calculator": "calc", "paint": "mspaint",
+        "command prompt": "start cmd", "cmd": "start cmd",
+        "powershell": "start powershell", "terminal": "start wt",
+        "file explorer": "explorer", "explorer": "explorer",
+        "task manager": "taskmgr", "control panel": "control",
+        "vs code": "code", "visual studio code": "code",
+        "settings": "start ms-settings:",
+        "chrome": "start chrome", "google chrome": "start chrome",
+        "edge": "start msedge", "microsoft edge": "start msedge",
+        "firefox": "start firefox",
+        "word": "start winword", "excel": "start excel",
+        "powerpoint": "start powerpnt", "outlook": "start outlook",
+        "snipping tool": "start snippingtool",
+        "spotify": "start spotify:", "discord": "start discord:",
+        "telegram": "start tg:", "whatsapp": "start whatsapp:",
+        "store": "start ms-windows-store:", "microsoft store": "start ms-windows-store:",
+        "photos": "start ms-photos:", "clock": "start ms-clock:",
+        "camera": "start microsoft.windows.camera:",
+    },
     "darwin": {"calculator": "open -a Calculator", "notes": "open -a Notes", "safari": "open -a Safari",
                "terminal": "open -a Terminal", "finder": "open -a Finder", "text edit": "open -a TextEdit",
                "vs code": "open -a 'Visual Studio Code'", "settings": "open -a 'System Settings'"},
@@ -928,7 +945,7 @@ class Jarvis:
         self.recognizer = sr.Recognizer()
         self.recognizer.pause_threshold = 0.8
         self.recognizer.non_speaking_duration = 0.4
-        self.recognizer.dynamic_energy_threshold = True
+        self.recognizer.dynamic_energy_threshold = False
         self.offline = OfflineRecognizer(self.lang) if offline and not text_mode else None
         self.wake_detector = WakeWordDetector() if wake_word and not text_mode else None
         if not text_mode:
@@ -942,7 +959,7 @@ class Jarvis:
                 except Exception:
                     pass
                 self.recognizer.adjust_for_ambient_noise(source, duration=1)
-                self.recognizer.energy_threshold = max(150.0, min(1200.0, self.recognizer.energy_threshold))
+                self.recognizer.energy_threshold = max(250.0, min(1200.0, self.recognizer.energy_threshold))
                 LOGGER.debug("Calibrated energy_threshold=%.1f", self.recognizer.energy_threshold)
 
     @property
@@ -1075,7 +1092,7 @@ class Jarvis:
             samples.frombytes(raw[: len(raw) // 2 * 2])
             if samples:
                 rms = math.sqrt(sum(s * s for s in samples) / len(samples))
-        if secs < 0.25 or rms < 60.0:
+        if secs < 0.3 or rms < 180.0:
             LOGGER.debug("Skipped quiet/short capture (%.2fs, rms=%.0f, thresh=%.0f)", secs, rms, self.recognizer.energy_threshold)
             self.emit("state", "idle")
             return None
