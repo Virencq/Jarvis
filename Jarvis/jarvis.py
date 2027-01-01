@@ -923,13 +923,24 @@ class Jarvis:
         self.announcements: queue.Queue = queue.Queue()
         self.scheduler = Scheduler(self.notify)
         self.recognizer = sr.Recognizer()
-        self.recognizer.pause_threshold = 0.65
+        self.recognizer.pause_threshold = 0.8
+        self.recognizer.non_speaking_duration = 0.4
+        self.recognizer.dynamic_energy_threshold = True
         self.offline = OfflineRecognizer(self.lang) if offline and not text_mode else None
         self.wake_detector = WakeWordDetector() if wake_word and not text_mode else None
         if not text_mode:
             # Calibrate once at startup instead of before every command.
             with sr.Microphone() as source:
+                try:
+                    mics = sr.Microphone.list_microphone_names()
+                    idx = source.device_index
+                    name = mics[idx] if idx is not None and 0 <= idx < len(mics) else "default"
+                    print(f"Microphone: [{idx}] {name}")
+                except Exception:
+                    pass
                 self.recognizer.adjust_for_ambient_noise(source, duration=1)
+                self.recognizer.energy_threshold = max(150.0, min(1200.0, self.recognizer.energy_threshold))
+                LOGGER.debug("Calibrated energy_threshold=%.1f", self.recognizer.energy_threshold)
 
     @property
     def strings(self) -> dict:
@@ -1042,12 +1053,26 @@ class Jarvis:
 
         print(self.t("recognizing"))
         self.emit("state", "thinking")
+        raw = audio.get_raw_data(convert_width=2)
+        secs = len(raw) / max(1, 2 * audio.sample_rate)
+        rms = 0.0
+        if raw:
+            import array
+
+            samples = array.array("h")
+            samples.frombytes(raw[: len(raw) // 2 * 2])
+            if samples:
+                rms = math.sqrt(sum(s * s for s in samples) / len(samples))
+        if secs < 0.25 or rms < 60.0:
+            LOGGER.debug("Skipped quiet/short capture (%.2fs, rms=%.0f, thresh=%.0f)", secs, rms, self.recognizer.energy_threshold)
+            self.emit("state", "idle")
+            return None
         vid_cfg = self.config.get("voice_id", {})
         if vid_cfg.get("enabled") and voice_id.active():
-            ok, sim, secs = voice_id.verify_audio_data(audio, threshold=float(vid_cfg.get("threshold", 0.3)))
+            ok, sim, v_secs = voice_id.verify_audio_data(audio, threshold=float(vid_cfg.get("threshold", 0.3)))
             if not ok:
                 sim_txt = "short" if sim is None else f"{sim:.2f}"
-                LOGGER.warning("Ignored non-owner voice (score=%s, %.1fs)", sim_txt, secs)
+                LOGGER.warning("Ignored non-owner voice (score=%s, %.1fs)", sim_txt, v_secs)
                 self.emit("system", f"Ignored: voice did not match owner (score {sim_txt}).")
                 self.emit("state", "idle")
                 return None
@@ -1059,6 +1084,7 @@ class Jarvis:
             else:
                 query = self.recognizer.recognize_google(audio, language=RECOGNIZER_LANG[self.lang])
         except sr.UnknownValueError:
+            print(f"[stt] could not catch (audio={secs:.2f}s rms={rms:.0f} thresh={self.recognizer.energy_threshold:.0f})")
             self.say(self.t("didnt_catch"))
             return None
         except sr.RequestError:
