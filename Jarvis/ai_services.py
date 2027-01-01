@@ -7,9 +7,12 @@ import os
 import requests
 
 _SESSION = requests.Session()
+LAST_ERROR: str = ""
 
 
 def chat_completion(settings: dict[str, str], messages: list[dict[str, str]], **options: object) -> str | None:
+    global LAST_ERROR
+    LAST_ERROR = ""
     api_key = (
         os.environ.get("JARVIS_AI_API_KEY")
         or os.environ.get("OPENAI_API_KEY")
@@ -30,8 +33,11 @@ def chat_completion(settings: dict[str, str], messages: list[dict[str, str]], **
         return response.json()["choices"][0]["message"]["content"].strip()
     except requests.exceptions.HTTPError as exc:
         body = (exc.response.text[:200] if exc.response is not None else "").strip()
-        print(f"[ai] HTTP {exc.response.status_code if exc.response is not None else '?'} from {url}: {body}")
+        code = exc.response.status_code if exc.response is not None else "?"
+        LAST_ERROR = f"HTTP {code} from {url}: {body}"
+        print(f"[ai] {LAST_ERROR}")
         return None
     except (requests.exceptions.RequestException, KeyError, IndexError, ValueError) as exc:
-        print(f"[ai] failed ({url}): {exc}")
+        LAST_ERROR = f"{url}: {exc}"
+        print(f"[ai] failed ({LAST_ERROR})")
         return None

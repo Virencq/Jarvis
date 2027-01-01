@@ -1218,6 +1218,8 @@ class Jarvis:
         messages = [{"role": "system", "content": system}, *self.ai_history[-6:], {"role": "user", "content": question}]
         answer = self._ai_chat_completion(messages)
         if answer is None:
+            if ai_services.LAST_ERROR:
+                self.emit("system", f"AI error: {ai_services.LAST_ERROR}")
             self.say(self.t("ai_failed"))
             return
         answer = re.sub(r"[*#`_]+", "", answer)
