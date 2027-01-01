@@ -33,10 +33,15 @@ class TestEnhancements(unittest.TestCase):
         self.assertIn("notepad", msg)
         self.assertEqual(learner.apply_aliases("open note pad"), "open notepad")
 
+        (Path(self._tmp.name) / "habits.json").write_text(
+            '{"legacy_dict": {"count": 4}, "broken_dict": {"foo": "bar"}}',
+            encoding="utf-8",
+        )
         learner.record_command("time")
         learner.record_command("time")
         learner.record_miss("unknown phrase")
         report = learner.improve_report()
+        self.assertIn("legacy_dict (4x)", report)
         self.assertIn("time (2x)", report)
         self.assertIn("Learned corrections: 1.", report)
         self.assertIn("unknown phrase (1x)", report)

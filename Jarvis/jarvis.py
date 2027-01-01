@@ -916,6 +916,9 @@ class Jarvis:
         self.input_queue = input_queue
         self.on_event = on_event
         self._speech_stop_requested = threading.Event()
+        self.auto_listen = threading.Event()
+        if not text_mode and not wake_word:
+            self.auto_listen.set()
         self.ai_enabled = self.config["ai"]["enabled"] if ai is None else ai
         self.ai_history: list = []
         self.engine = engine if engine is not None else init_engine(self.lang, self.config["voice_rate"])
@@ -1029,8 +1032,17 @@ class Jarvis:
                     return self.listen_microphone()
                 continue
             try:
-                item = self.input_queue.get(timeout=0.3)
+                item = self.input_queue.get(timeout=0.15)
             except queue.Empty:
+                if (
+                    not self.text_mode
+                    and not self.wake_detector
+                    and self.auto_listen.is_set()
+                    and self.announcements.empty()
+                ):
+                    text = self.listen_microphone()
+                    if text:
+                        return text
                 continue
             if item is None:
                 raise EOFError

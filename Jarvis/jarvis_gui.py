@@ -148,7 +148,10 @@ class JarvisWindow:
                   "font": ("Segoe UI", 11, "bold"), "cursor": "hand2", "padx": size(12)}
         self.send_button = tk.Button(bar, text="Send", command=self.send_text, **button)
         self.send_button.pack(side=tk.LEFT, padx=(size(8), 0), ipady=size(4))
-        self.mic_button = tk.Button(bar, text="🎤 Speak", command=self.push_to_talk, **button)
+        live_default = not text_mode and not wake_word
+        mic_text = "🎤 Live" if live_default else "🎤 Speak"
+        mic_bg = "#27ae60" if live_default else "#1f8ef1"
+        self.mic_button = tk.Button(bar, text=mic_text, command=self.push_to_talk, **{**button, "bg": mic_bg})
         if not text_mode:
             self.mic_button.pack(side=tk.LEFT, padx=(size(8), 0), ipady=size(4))
         self.stop_button = tk.Button(bar, text="Stop", command=self.stop_speaking, **button)
@@ -207,7 +210,16 @@ class JarvisWindow:
             self.commands.put(text)
 
     def push_to_talk(self, _event=None):
-        if self.microphone_available:
+        if not self.microphone_available:
+            return "break"
+        if self.assistant is not None and not self.options.get("wake_word"):
+            if self.assistant.auto_listen.is_set():
+                self.assistant.auto_listen.clear()
+                self.mic_button.configure(text="🎤 Paused", bg="#1f8ef1")
+            else:
+                self.assistant.auto_listen.set()
+                self.mic_button.configure(text="🎤 Live", bg="#27ae60")
+        else:
             self.commands.put(jarvis.MIC)
         return "break"
 

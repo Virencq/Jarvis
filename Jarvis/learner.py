@@ -96,19 +96,38 @@ def learn_correction(src: str, dst: str) -> str:
     return f"Got it. I will read '{src}' as '{dst}' from now on."
 
 
+def _to_count(value: object) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return int(value)
+    if isinstance(value, str):
+        try:
+            return int(value)
+        except ValueError:
+            return None
+    if isinstance(value, dict) and "count" in value:
+        return _to_count(value.get("count"))
+    return None
+
+
 def record_command(name: str) -> None:
     key = name.strip().lower()
     if not key:
         return
     try:
         path = _home() / "habits.json"
-        habits = {str(k): int(v) for k, v in _load_json(path).items()}
+        habits: dict[str, int] = {}
+        for k, v in _load_json(path).items():
+            cnt = _to_count(v)
+            if cnt is not None:
+                habits[str(k)] = cnt
         habits[key] = habits.get(key, 0) + 1
         if len(habits) > _MAX_HABITS:
             top = sorted(habits.items(), key=lambda kv: kv[1], reverse=True)[:_MAX_HABITS]
             habits = dict(top)
         _save_json(path, habits)
-    except (OSError, ValueError):
+    except (OSError, ValueError, TypeError):
         pass
 
 
@@ -128,12 +147,17 @@ def record_miss(query: str) -> None:
 
 def improve_report() -> str:
     home = _home()
-    habits = _load_json(home / "habits.json")
+    raw_habits = _load_json(home / "habits.json")
+    habits: dict[str, int] = {}
+    for k, v in raw_habits.items():
+        cnt = _to_count(v)
+        if cnt is not None:
+            habits[str(k)] = cnt
     aliases = load_aliases()
     parts: list[str] = []
 
     if habits:
-        top = sorted(habits.items(), key=lambda kv: int(kv[1]), reverse=True)[:3]
+        top = sorted(habits.items(), key=lambda kv: kv[1], reverse=True)[:3]
         summary = ", ".join(f"{k} ({v}x)" for k, v in top)
         parts.append(f"Top commands: {summary}.")
     else:
